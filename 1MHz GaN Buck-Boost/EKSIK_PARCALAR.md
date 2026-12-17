@@ -36,7 +36,7 @@ Mart 2026 DigiKey siparişinde olmayan, şematik/PCB düzeltmeleriyle yeni eklen
 
 | Şematikteki parça | Ne | Yerine kullanılacak (siparişte var) | Nerede | Not |
 |---|---|---|---|---|
-| ERJ-2RKF1002X | Kalın film direnç 10 kΩ ±%1, 0402 | ERA-2AEB103X: ince film 10 kΩ ±%0.1, 0402 (25 adet) | R13, R22–R26: pull-up/pull-down ve seri dirençler | Güç ≤ 15 mW, 1/16 W yeterli |
+| ERJ-2RKF1002X | Kalın film direnç 10 kΩ ±%1, 0402 | ERA-2AEB103X: ince film 10 kΩ ±%0.1, 0402 (25 adet) | R13, R22–R26 | Güç ≤ 15 mW, 1/16 W yeterli |
 | CL21B104KCFNNNE | MLCC 100 nF 100 V X7R, 0805 | CL21B104KBCNNNC: 100 nF 50 V X7R, 0805 | C43: VIN–Pgnd, en yakın yüksek frekans dekuplajı | 36 V girişte 50 V sınırında marj az; mümkünse 100 V'luk alınır |
 | CL32B226KAJNNNE | MLCC 22 µF 25 V X7R, 1210 | Aynı parça (10 adet) | C44, C45: Vout_lmg–Pgnd çıkış dekuplajı | 12 V çıkışta yeterli |
 | RC1206FR-0747RL | Kalın film direnç 47 Ω ±%1, 1206 | Aynı parça (25 adet) | R20 | Değer değişmedi (47 Ω kalıyor) |
