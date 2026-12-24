@@ -2,9 +2,9 @@
  * @file        Start_Function_V8.2.txt
  * @brief       MIL-SPEC 1MHz GaN Buck-Boost DC-DC Converter - Initialization
  * @project     LMG5200 Power Stage Controller
- * @version     8.2 - MISRA-C:2012 Compliant Military-Grade Refactor
- * @date        January 2025
- * @author      Alperen / Claude AI
+ * @version     8.24 (dosya adı eski: V8.2)
+ * @date        December 2026
+ * @author      Alperen
  * 
  * @copyright   Military-Grade Firmware - DO-178C Level B Principles
  * 
@@ -536,8 +536,8 @@ model_obs.duty_correction_integral = 0.0f;
 model_obs.correction_active        = 0;
 model_obs.correction_direction     = 0;
 
-/* Time constants (pre-calculated: sqrt(10e-6 * 220e-6) ≈ 1.48e-6) */
-model_obs.tau_LC            = 1.48e-6f;    /* sqrt(L * C) */
+/* Time constants (pre-calculated: sqrt(10e-6 * 558e-6) ≈ 74.7e-6) */
+model_obs.tau_LC            = 74.7e-6f;    /* sqrt(L * C) = sqrt(10 µH * 558 µF) */
 model_obs.tau_RC            = MODEL_RLOAD_NOMINAL * MODEL_COUT_NOMINAL;
 model_obs.f_resonance       = 1.0f / (6.2832f * model_obs.tau_LC);
 model_obs.settling_time_est = 5.0f * model_obs.tau_RC;

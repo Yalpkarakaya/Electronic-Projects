@@ -1,6 +1,6 @@
 ================================================================================
     MIL-SPEC 1MHz GaN Buck-Boost DC-DC Converter - ÇIKIŞ SİNYALLERİ KILAVUZU
-                          V8.3 MISRA-C Compliant
+                          Kod sürümü V8.24
 ================================================================================
 
 Bu belge, PLECS simülasyonundaki C-Script bloğunun çıkış sinyallerini açıklar.
@@ -24,13 +24,17 @@ Birim         : - (mantıksal)
 Grafik Adı    : "Load Switch" veya "Shutdown"
 
 DEĞER ANLAMLARI:
-  • 0.0 = Yük AYRIK (MOSFET OFF)
-         → Çıkış kapasitörü yükten izole
-         → Koruma aktif veya startup aşamasında
-         
-  • 1.0 = Yük BAĞLI (MOSFET ON)
+  • 0.0 = Yük BAĞLI (MOSFET ON)
          → Normal çalışma
          → Vout stabil ve güvenli aralıkta
+         
+  • 1.0 = ShutDown, yük AYRIK (MOSFET OFF)
+         → Çıkış kapasitörü yükten izole
+         → Koruma aktif veya startup aşamasında
+
+  Modeldeki NOT kapısı ve karttaki BC817 (Q3) sinyali tersler. V8.23 ve
+  öncesinde çıkış ters yazılıyordu (0 = ayrık), bu yüzden yük regülasyon
+  sırasında ayrık kalıyordu.
 
 KULLANIM:
   Bu sinyal, çıkış ile yük arasındaki koruma MOSFET'ini kontrol eder.
@@ -60,14 +64,11 @@ DEĞER ANLAMLARI:
          → Vout → 5Ω → GND yolu açık
          → Aşırı voltaj durumunda fazla enerji boşaltılıyor
 
-AKTİFLEŞME KOŞULLARI:
-  YÜKLÜ DURUM (load_state = YUKE_BAGLI):
-    - Aktivasyon: Vout > 13.0V
-    - Deaktivasyon: Vout ≤ 12.25V
-  
-  YÜKSÜZ DURUM (load_state ≠ YUKE_BAGLI):
+AKTİFLEŞME KOŞULLARI (yük durumundan bağımsız):
     - Aktivasyon: Vout > 13.5V
     - Deaktivasyon: Vout ≤ 13.0V
+
+  Deşarj devresi yalnız PLECS modelinde vardır, kartta yoktur.
 
 RATIONALE:
   Yük ayrıldığında veya aşırı voltaj oluştuğunda, çıkış kapasitöründeki
@@ -91,7 +92,7 @@ DEĞER ANLAMLARI:
   • 0.0 = BUCK MODU
          → Vin > Vout (step-down)
          → Buck PWM aktif, Boost PWM pasif
-         → Tipik: Vin = 15-45V, Vout = 12V
+         → Tipik: Vin = 14-40V, Vout = 12V
          
   • 1.0 = BUCK-BOOST MODU (veya geçiş modu)
          → Vin ≈ Vout (yakın değerler)
@@ -153,14 +154,13 @@ DEĞER ANLAMLARI:
          → Sistem başka bir state'de (Yüksüz veya Yüke Bağlı)
          
   • 1.0 = YÜKE HAZIR STATE AKTİF
-         → Vout hedef aralığa ulaştı (tipik 12.3V-12.7V)
-         → Vin stabil
-         → Yüke bağlanmaya hazır, ama henüz bağlanmadı
-         → Kısa bir stabilite süresi sonra yüke bağlanacak
+         → Vout ortalaması 12.75V-13.5V aralığında
+         → Yük anahtarı açılır (ShutDown = 0)
+         → Çıkış akımı bekleniyor
 
 STATE MACHINE AÇIKLAMASI:
-  Vout belirtilen aralıkta ve Vin stabil olduğunda bu state'e geçilir.
-  Belirli bir süre (tipik 100µs-1ms) stabil kalırsa YÜKE_BAGLI'ya geçer.
+  Vout ortalaması 25µs (ilk bağlantıda 50µs) aralıkta kalınca bu state'e geçilir.
+  Çıkış akımı eşiği (IOUT_LOAD_DETECT_THRESHOLD, 0.1A) aşılınca YÜKE_BAGLI'ya geçer.
 
 
 
@@ -208,14 +208,14 @@ DEĞER ANLAMLARI:
   • Değer = PID kontrolcünün hedeflediği Vout değeri
   • Tipik değerler:
       - 13.0V: Yüksüz durum hedefi
-      - 12.1V: Yüklü durum hedefi (VOUT_TARGET)
-  • Soft-start sırasında rampa ile artar
+      - 12.1V: Yüklü durum hedefi (PID_TARGET_LOADED)
+  • Yük bağlanınca 13.0V'tan 12.1V'a rampa ile iner
 
 KULLANIM:
   PID hata hesaplamasında kullanılan referans değeri.
   Bu değer dinamik olarak değişebilir:
-    - Startup'ta düşük başlayıp hedefe rampa yapar
-    - Yük durumuna göre farklı hedefler olabilir
+    - Startup'ta 13.0V'tur (yumuşak başlatma duty rampasıyla yapılır)
+    - Yük durumuna göre 13.0V veya 12.1V olur
 
 
 
@@ -235,15 +235,17 @@ Grafik Adı    : "System State" veya "Sys State"
   OutputSignal = sys_state × 0.3V
   
 DEĞER ANLAMLARI:
-  • 0.0V (sys_state = 0) = IDLE / BAŞLANGIÇ
+  • 0.0V (sys_state = 0) = INIT
   • 0.3V (sys_state = 1) = SOFT-START
-  • 0.6V (sys_state = 2) = RUN (normal çalışma)
-  • 0.9V (sys_state = 3) = FAULT (hata durumu)
-  • ... (diğer durumlar varsa benzer şekilde)
+  • 0.6V (sys_state = 2) = RUN_BUCK
+  • 0.9V (sys_state = 3) = RUN_BOOST
+  • 1.2V (sys_state = 4) = RUN_BUCKBOOST
+  • 1.5V (sys_state = 5) = FAULT (hata durumu)
+  • 1.8V (sys_state = 6) = RECOVERY
 
 OKUMA:
   Scope'ta görülen voltaj değerini 0.3'e bölün → sys_state kodu
-  Örnek: 0.6V görüyorsanız → 0.6 / 0.3 = 2 → RUN durumu
+  Örnek: 0.6V görüyorsanız → 0.6 / 0.3 = 2 → RUN_BUCK durumu
 
 
 
@@ -262,18 +264,22 @@ Grafik Adı    : "SS Phase" veya "Soft-Start Phase"
 ÖLÇEKLEME:
   OutputSignal = ss.phase × 0.3V
   
-DEĞER ANLAMLARI (9-fazlı soft-start):
-  • 0.0V (phase = 0) = INIT (başlangıç)
-  • 0.3V (phase = 1) = PRECHARGE (ön şarj)
-  • 0.6V (phase = 2) = RAMP_UP (rampa yükseliş)
-  • 0.9V (phase = 3) = SETTLE (yerleşme)
-  • 1.2V (phase = 4) = VERIFY (doğrulama)
-  • 1.5V (phase = 5) = COMPLETE (tamamlandı → RUN)
-  • ... (diğer fazlar varsa)
+DEĞER ANLAMLARI:
+  • 0.0V (phase = 0)  = INIT (başlangıç)
+  • 0.3V (phase = 1)  = MEASURE (Vin ölçümü ve mod seçimi)
+  • 0.6V (phase = 2)  = CHARACTERIZE (duty eşitleme)
+  • 0.9V (phase = 3)  = PRECHARGE (ön şarj)
+  • 1.2V (phase = 4)  = RAMP_SLOW (yavaş rampa)
+  • 1.5V (phase = 5)  = RAMP_FAST (hızlı rampa)
+  • 1.8V (phase = 6)  = RAMP_SETTLE (yerleşme)
+  • 2.1V (phase = 7)  = BLEND (PID'e geçiş)
+  • 2.4V (phase = 8)  = STABILIZE (kararlılık bekleme)
+  • 2.7V (phase = 9)  = COMPLETE (tamamlandı → RUN)
+  • 3.0V (phase = 10) = FAULT
 
 OKUMA:
   Scope'ta görülen voltaj değerini 0.3'e bölün → phase numarası
-  Örnek: 0.9V görüyorsanız → 0.9 / 0.3 = 3 → SETTLE fazı
+  Örnek: 0.9V görüyorsanız → 0.9 / 0.3 = 3 → PRECHARGE fazı
 
 
 
@@ -452,10 +458,11 @@ DEĞER ANLAMLARI:
   • 0.5 (50%) = Boost LO yarı süre AÇIK
               → Buck-Boost geçiş bölgesinde görülebilir
               
-  • ~0.9 (90%) = Boost LO yaklaşık tam AÇIK
-              → Boost modunda beklenen değer
-              → D_boost ≈ 1 - (Vin/Vout) = 1 - (9/12) ≈ 0.25
-              → (Dikkat: PLECS'te ters mantık olabilir)
+  • ~0.1-0.3 = Boost modunda beklenen değer
+              → D_boost ≈ 1 - (Vin/Vout) = 1 - (9/12) = 0.25
+              
+  • 1.0 (100%) = Boost LO sürekli AÇIK (Q3 ON, Q4 OFF)
+              → Çıkış izole (soft-start ölçüm fazı ve FAULT)
 
 ANAHTAR TOPOLOJİSİ:
   Boost Half-Bridge: Q3 (LO/Master) - Q4 (HO/Slave)
@@ -529,15 +536,15 @@ ANAHTAR TOPOLOJİSİ:
 
   Output | Sinyal Adı         | Tip     | Değer Aralığı      | Açıklama
   -------+--------------------+---------+--------------------+----------------------
-    2    | Shutdown           | Dijital | 0 veya 1           | 0=Yük ayrık, 1=Bağlı
+    2    | Shutdown           | Dijital | 0 veya 1           | 0=Yük bağlı, 1=Ayrık
     3    | Discharge          | Dijital | 0 veya 1           | 0=OFF, 1=5Ω aktif
     4    | Operating Mode     | Analog  | 0, 1 veya 2        | 0=Buck,1=BB,2=Boost
     5    | Yüksüz State       | Dijital | 0 veya 1           | Load state = 0
     6    | Yüke Hazır State   | Dijital | 0 veya 1           | Load state = 1
     7    | Yüke Bağlı State   | Dijital | 0 veya 1           | Load state = 2
     8    | Vout Target        | Analog  | ~12.1-13 V         | PID hedef voltaj
-    9    | Sys State (×0.3)   | Analog  | 0-1.5+ V           | Sistem durumu kodu
-   10    | SS Phase (×0.3)    | Analog  | 0-1.8+ V           | Soft-start fazı
+    9    | Sys State (×0.3)   | Analog  | 0-1.8 V            | Sistem durumu kodu
+   10    | SS Phase (×0.3)    | Analog  | 0-3.0 V            | Soft-start fazı
    11    | Filt Vin (×0.025)  | Analog  | 0.22-0.99 V        | Ölçekli giriş voltajı
    12    | P Term             | Analog  | -1...+1 tipik      | PID oransal bileşen
    13    | I Term             | Analog  | Birikimli          | PID integral bileşen
@@ -546,5 +553,5 @@ ANAHTAR TOPOLOJİSİ:
    16    | Boost Duty         | Analog  | 0.0 - 1.0          | Boost LO duty cycle
 
 ================================================================================
-                        BELGE SONU - V8.3 MISRA-C
+                        BELGE SONU - V8.24
 ================================================================================

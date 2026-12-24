@@ -5,9 +5,9 @@
 %%
 %%  @file       Simulation_Initialization_V8.2.txt
 %%  @brief      PLECS/MATLAB initialization script for MIL-SPEC GaN converter
-%%  @version    V8.2 - MISRA-C Compliant Refactor
-%%  @date       January 2025
-%%  @author     Alperen / Claude AI
+%%  @version    V8.24 (dosya adı eski: V8.2)
+%%  @date       December 2026
+%%  @author     Alperen
 %%
 %%  @details    This script initializes all simulation parameters, component values,
 %%              and test profiles for the LMG5200-based Buck-Boost converter.
@@ -65,7 +65,7 @@ VIN_MAX     = 36.0;                     % Maximum input voltage [V]
 VIN_NOMINAL = 24.0;                     % Nominal input (for analysis) [V]
 
 % Output specifications
-VOUT_TARGET = 12.0;                     % Target output voltage [V]
+VOUT_TARGET = 12.1;                     % Target output voltage [V] (V8.24: PID_TARGET_LOADED ile aynı)
 IOUT_MAX    = 6.0;                      % Maximum output current [A]
 POUT_MAX    = 72.0;                     % Maximum output power [W]
 
@@ -82,7 +82,8 @@ RLOAD_MAX   = 1000.0;                   % Maximum load (near no-load) [Ω]
 %% SECTION 4: PROTECTION THRESHOLDS
 %% ═══════════════════════════════════════════════════════════════════════════════════════
 %% RATIONALE: Multi-level protection prevents component damage while allowing
-%%            short-term peak power capability (LMG5200 rated 40A peak/250µs).
+%%            short-term peak power capability. LMG5200: 10 A sürekli; darbe sınırını
+%%            datasheet'ten doğrulayın.
 
 % Inductor current limits (TITAN Section 2.2)
 IIND_SOFT_LIMIT   = 10.0;               % TITAN: IL soft limit (225µs) [A]
@@ -121,22 +122,22 @@ FREEWHEEL_BRAKE_VOLTAGE_MAX = 13.5;     % Maximum voltage across brake [V]
 %% ═══════════════════════════════════════════════════════════════════════════════════════
 %% SECTION 5: CIRCUIT COMPONENTS
 %% ═══════════════════════════════════════════════════════════════════════════════════════
-%% RATIONALE: Component values based on Coilcraft and TDK references.
+%% RATIONALE: Component values based on the Altium BOM (V8.24).
 %%            ESR values include frequency dependence at 1MHz.
 
 % ─────────────────────────────────────────────────────────────────────────────────────────
-% Inductor - 10µH (Coilcraft XAL1010 or equivalent)
+% Inductor - 10µH (Würth 7443641000B)
 % ─────────────────────────────────────────────────────────────────────────────────────────
 L_inductance   = 10e-6;                 % Inductance [H]
-L_dcr          = 0.010;                 % DC resistance [Ω]
-L_saturation   = 12.0;                  % Saturation current [A]
+L_dcr          = 0.00088;               % DC resistance [Ω]
+L_saturation   = 22.9;                  % Saturation current [A]
 L_parasitic_C  = 5e-12;                 % Parasitic capacitance [F]
 
 % ─────────────────────────────────────────────────────────────────────────────────────────
 % Input Capacitors (parallel ceramic + bulk)
 % ─────────────────────────────────────────────────────────────────────────────────────────
 Cin_ceramic     = 10e-9;                % Ceramic bypass [F]
-Cin_bulk        = 47e-6;                % Polymer bulk [F]
+Cin_bulk        = 40e-6;                % 4 x 10 µF elektrolitik (C3-C6) [F]
 Cin_esr_ceramic = 0.030;                % Ceramic ESR @ 1MHz [Ω]
 Cin_esr_bulk    = 0.050;                % Polymer ESR [Ω]
 
@@ -144,7 +145,7 @@ Cin_esr_bulk    = 0.050;                % Polymer ESR [Ω]
 % Output Capacitors (parallel ceramic + bulk)
 % ─────────────────────────────────────────────────────────────────────────────────────────
 Cout_ceramic     = 10e-9;               % Ceramic bypass [F]
-Cout_bulk        = 220e-6;              % Polymer bulk [F]
+Cout_bulk        = 558e-6;              % 470 µF + 4 x 22 µF [F]
 Cout_esr_ceramic = 0.030;               % Ceramic ESR @ 1MHz [Ω]
 Cout_esr_bulk    = 0.015;               % Polymer ESR [Ω]
 
@@ -266,81 +267,186 @@ SIM_R_source = 0.03;                    % Source impedance [Ω]
 %% ═══════════════════════════════════════════════════════════════════════════════════════
 %% V8.19: MOD GEÇİŞ TEST SENARYOLARI (100ms/adım)
 %% ═══════════════════════════════════════════════════════════════════════════════════════
-%% Test Senaryoları ve Dosya İsimlendirme
-%% Değiştirilen Senaryo_Adi değişkeni (Scenario_Name) To File blokları için önek oluşturur.
-%%
+%% KULLANIM: Test etmek istediğiniz senaryo numarasını aşağıya yazın.
+%% 1: Buck -> Boost -> Buck-Boost (Ani Düşüş + Toparlanma)
+%% 2: Buck -> Buck-Boost -> Boost (Kademeli Düşüş)
+%% 3: Boost -> Buck -> Buck-Boost (Ani Yükseliş + Düşüş)
+%% 4: Boost -> Buck-Boost -> Buck (Kademeli Yükseliş)
+%% 5: Buck-Boost -> Buck -> Boost (Ortadan Başla + Uç Noktalar)
+%% 6: Buck-Boost -> Boost -> Buck (Ortadan Başla + Ters Uçlar)
+%% 7: TAM DÖNGÜ - Tüm Modlar (4 adım)
+%% 8: STRES TESTİ - Hızlı Vin Salınımı (5 adım)
+%% 9: KAOTİK STRES TESTİ (1 Saniye - 10-36V Ara Değerler)
+%% 10: MAKSİMUM VIN KEŞFİ (76ms - 36V→45V basamaklı yükseliş)
+%% 11: GENİŞLETİLMİŞ ARALIK DÖNGÜSÜ (9V-40V, 2 Tekrar)
+%% 12: FAULT & WATCHDOG TESTİ (Vin Aralık Dışı + 50ms Timeout)
+%% ═══════════════════════════════════════════════════════════════════════════════════════
+
+SECILEN_SENARYO = 1;  % <-- BURAYI DEĞİŞTİRİN (1-12)
 
 % ─────────────────────────────────────────────────────────────────────────────────────────
-% SENARYO 1: Buck → Boost → Buck-Boost (Ani Düşüş + Toparlanma)
-% 36V (Buck) → 10V (Boost) → 12V (Buck-Boost)
-% ─────────────────────────────────────────────────────────────────────────────────────────
-Senaryo_Adi = 'S1_Ani_Dusus_Toparlanma';
-SIM_duration = 0.300;
-Vin_profile_time  = [0.0, 0.099999, 0.100, 0.199999, 0.200, 0.300];
-Vin_profile_value = [36,  36,       10,    10,       12,    12];
+if SECILEN_SENARYO == 1
+    % SENARYO 1: Buck → Boost → Buck-Boost (Ani Düşüş + Toparlanma)
+    Senaryo_Adi = 'S1_Ani_Dusus_Toparlanma';
+    SIM_duration = 0.300;
+    Vin_profile_time  = [0.0, 0.099999, 0.100, 0.199999, 0.200, 0.300];
+    Vin_profile_value = [36,  36,       10,    10,       12,    12];
 
 % ─────────────────────────────────────────────────────────────────────────────────────────
-% SENARYO 2: Buck → Buck-Boost → Boost (Kademeli Düşüş)
-% 36V (Buck) → 12V (Buck-Boost) → 10V (Boost)
-% ─────────────────────────────────────────────────────────────────────────────────────────
-% Senaryo_Adi = 'S2_Kademeli_Dusus';
-% SIM_duration = 0.300;
-% Vin_profile_time  = [0.0, 0.099999, 0.100, 0.199999, 0.200, 0.300];
-% Vin_profile_value = [36,  36,       12,    12,       10,    10];
+elseif SECILEN_SENARYO == 2
+    % SENARYO 2: Buck → Buck-Boost → Boost (Kademeli Düşüş)
+    Senaryo_Adi = 'S2_Kademeli_Dusus';
+    SIM_duration = 0.300;
+    Vin_profile_time  = [0.0, 0.099999, 0.100, 0.199999, 0.200, 0.300];
+    Vin_profile_value = [36,  36,       12,    12,       10,    10];
 
 % ─────────────────────────────────────────────────────────────────────────────────────────
-% SENARYO 3: Boost → Buck → Buck-Boost (Ani Yükseliş + Düşüş)
-% 10V (Boost) → 36V (Buck) → 12V (Buck-Boost)
-% ─────────────────────────────────────────────────────────────────────────────────────────
-% Senaryo_Adi = 'S3_Ani_Yukselis_Dusus';
-% SIM_duration = 0.300;
-% Vin_profile_time  = [0.0, 0.099999, 0.100, 0.199999, 0.200, 0.300];
-% Vin_profile_value = [10,  10,       36,    36,       12,    12];
+elseif SECILEN_SENARYO == 3
+    % SENARYO 3: Boost → Buck → Buck-Boost (Ani Yükseliş + Düşüş)
+    Senaryo_Adi = 'S3_Ani_Yukselis_Dusus';
+    SIM_duration = 0.300;
+    Vin_profile_time  = [0.0, 0.099999, 0.100, 0.199999, 0.200, 0.300];
+    Vin_profile_value = [10,  10,       36,    36,       12,    12];
 
 % ─────────────────────────────────────────────────────────────────────────────────────────
-% SENARYO 4: Boost → Buck-Boost → Buck (Kademeli Yükseliş)
-% 10V (Boost) → 12V (Buck-Boost) → 36V (Buck)
-% ─────────────────────────────────────────────────────────────────────────────────────────
-% Senaryo_Adi = 'S4_Kademeli_Yukselis';
-% SIM_duration = 0.300;
-% Vin_profile_time  = [0.0, 0.099999, 0.100, 0.199999, 0.200, 0.300];
-% Vin_profile_value = [10,  10,       12,    12,       36,    36];
+elseif SECILEN_SENARYO == 4
+    % SENARYO 4: Boost → Buck-Boost → Buck (Kademeli Yükseliş)
+    Senaryo_Adi = 'S4_Kademeli_Yukselis';
+    SIM_duration = 0.300;
+    Vin_profile_time  = [0.0, 0.099999, 0.100, 0.199999, 0.200, 0.300];
+    Vin_profile_value = [10,  10,       12,    12,       36,    36];
 
 % ─────────────────────────────────────────────────────────────────────────────────────────
-% SENARYO 5: Buck-Boost → Buck → Boost (Ortadan Başla + Uç Noktalar)
-% 12V (Buck-Boost) → 36V (Buck) → 10V (Boost)
-% ─────────────────────────────────────────────────────────────────────────────────────────
-% Senaryo_Adi = 'S5_Orta_Uclar';
-% SIM_duration = 0.300;
-% Vin_profile_time  = [0.0, 0.099999, 0.100, 0.199999, 0.200, 0.300];
-% Vin_profile_value = [12,  12,       36,    36,       10,    10];
+elseif SECILEN_SENARYO == 5
+    % SENARYO 5: Buck-Boost → Buck → Boost (Ortadan Başla + Uç Noktalar)
+    Senaryo_Adi = 'S5_Orta_Uclar';
+    SIM_duration = 0.300;
+    Vin_profile_time  = [0.0, 0.099999, 0.100, 0.199999, 0.200, 0.300];
+    Vin_profile_value = [12,  12,       36,    36,       10,    10];
 
 % ─────────────────────────────────────────────────────────────────────────────────────────
-% SENARYO 6: Buck-Boost → Boost → Buck (Ortadan Başla + Ters Uçlar)
-% 12V (Buck-Boost) → 10V (Boost) → 36V (Buck)
-% ─────────────────────────────────────────────────────────────────────────────────────────
-% Senaryo_Adi = 'S6_Orta_Ters_Uclar';
-% SIM_duration = 0.300;
-% Vin_profile_time  = [0.0, 0.099999, 0.100, 0.199999, 0.200, 0.300];
-% Vin_profile_value = [12,  12,       10,    10,       36,    36];
+elseif SECILEN_SENARYO == 6
+    % SENARYO 6: Buck-Boost → Boost → Buck (Ortadan Başla + Ters Uçlar)
+    Senaryo_Adi = 'S6_Orta_Ters_Uclar';
+    SIM_duration = 0.300;
+    Vin_profile_time  = [0.0, 0.099999, 0.100, 0.199999, 0.200, 0.300];
+    Vin_profile_value = [12,  12,       10,    10,       36,    36];
 
 % ─────────────────────────────────────────────────────────────────────────────────────────
-% SENARYO 7: TAM DÖNGÜ - Tüm Modlar (4 adım)
-% 36V → 10V → 12V → 24V (Buck → Boost → Buck-Boost → Buck)
-% ─────────────────────────────────────────────────────────────────────────────────────────
-% Senaryo_Adi = 'S7_Tam_Dongu';
-% SIM_duration = 0.400;
-% Vin_profile_time  = [0.0, 0.099999, 0.100, 0.199999, 0.200, 0.299999, 0.300, 0.400];
-% Vin_profile_value = [36,  36,       10,    10,       12,    12,       24,    24];
+elseif SECILEN_SENARYO == 7
+    % SENARYO 7: TAM DÖNGÜ - Tüm Modlar (4 adım)
+    Senaryo_Adi = 'S7_Tam_Dongu';
+    SIM_duration = 0.400;
+    Vin_profile_time  = [0.0, 0.099999, 0.100, 0.199999, 0.200, 0.299999, 0.300, 0.400];
+    Vin_profile_value = [36,  36,       10,    10,       12,    12,       24,    24];
 
 % ─────────────────────────────────────────────────────────────────────────────────────────
-% SENARYO 8: STRES TESTİ - Hızlı Vin Salınımı (5 adım)
-% 36V → 10V → 36V → 10V → 12V
+elseif SECILEN_SENARYO == 8
+    % SENARYO 8: STRES TESTİ - Hızlı Vin Salınımı (5 adım)
+    Senaryo_Adi = 'S8_Stres_Testi';
+    SIM_duration = 0.500;
+    Vin_profile_time  = [0.0, 0.099999, 0.100, 0.199999, 0.200, 0.299999, 0.300, 0.399999, 0.400, 0.500];
+    Vin_profile_value = [36,  36,       10,    10,       36,    36,       10,    10,       12,    12];
+
 % ─────────────────────────────────────────────────────────────────────────────────────────
-% Senaryo_Adi = 'S8_Stres_Testi';
-% SIM_duration = 0.500;
-% Vin_profile_time  = [0.0, 0.099999, 0.100, 0.199999, 0.200, 0.299999, 0.300, 0.399999, 0.400, 0.500];
-% Vin_profile_value = [36,  36,       10,    10,       36,    36,       10,    10,       12,    12];
+elseif SECILEN_SENARYO == 9
+    % SENARYO 9: KAOTİK STRES TESTİ (1 Saniye - 10V-36V Sınırı + Karışık Geçişler)
+    Senaryo_Adi = 'S9_Kaotik_Stres_Testi';
+    SIM_duration = 1.000;
+    
+    % [Time, Value] Çiftleri:
+    Vin_profile_time = [ ...
+        0.0,      0.033,    0.033001,  0.066,    0.067,     0.100,    0.100001, 0.133, ...   % 12->36(F)->10(S)->19(F)
+        0.134,    0.166,    0.166001,  0.200,    0.201,     0.233,    0.233001, 0.266, ...   % 19->27(S)->14(F)->10(S)
+        0.267,    0.300,    0.300001,  0.333,    0.334,     0.366,    0.366001, 0.400, ...   % 10->36(S)->13(F)->24(S)
+        0.401,    0.433,    0.433001,  0.466,    0.467,     0.500,    0.500001, 0.533, ...   % 24->11(S)->30(F)->10(S)
+        0.534,    0.566,    0.566001,  0.600,    0.601,     0.633,    0.633001, 0.666, ...   % 10->12(S)->32(F)->10.5(S)
+        0.667,    0.700,    0.700001,  0.733,    0.734,     0.766,    0.766001, 0.800, ...   % 10.5->15(S)->20(F)->12(S)
+        0.801,    0.833,    0.833001,  0.866,    0.867,     0.900,    0.900001, 0.933, ...   % 12->28(S)->10(F)->22(S)
+        0.934,    0.966,    0.966001,  1.000];                                               % 22->12(S) ...
+    
+    Vin_profile_value = [ ...
+        12,       12,       36,        36,       10,        10,       19,       19, ...      % 12->36(Fast)->10(Slow)->19(Fast)
+        14,       14,       27,        27,       14,        14,       10,       10, ...      % 19->14(Slow)->27(Fast)->14(Slow)->10(Fast) [REVİZE: 8->10]
+        36,       36,       13,        13,       24,        24,       11,       11, ...      % 10->36(Slow)->13(Fast)->24(Slow)->11(Fast)
+        11,       30,       30,        10,       10,        26,       26,       12, ...      % 11->30(Fast)->10(Slow)->26(Fast)->12(Slow) [REVİZE: 9->10]
+        12,       32,       32,        10.5,     10.5,      15,       15,       20, ...      % 12->32(Fast)->10.5(Slow)->15(Fast)->20(Slow)
+        20,       12,       12,        28,       28,        10,       10,       22, ...      % 20->12(Fast)->28(Slow)->10(Fast)->22(Slow) [REVİZE: 9.5->10]
+        22,       12,       12,        12,       12,        12,       12,       12, ...      % 22->12(Fast)... Stabilize
+        12,       12,       12,        12];
+% ─────────────────────────────────────────────────────────────────────────────────────────
+elseif SECILEN_SENARYO == 10
+    % SENARYO 10: MAKSİMUM VIN KEŞFİ (Basamaklı Yükseliş - 36V→45V)
+    % Her adım 0.25V, her gerilimde 2ms kalır
+    % Keskin geçişler ile voltaj sınırı bulunur
+    % Not: Minimum Vin sabit 9V (8A akım sınırı nedeniyle)
+    Senaryo_Adi = 'S10_Max_Vin_Kesfi';
+    SIM_duration = 0.076;  % 76ms (38 adım x 2ms, 36V→45V)
+    
+    % 36V'dan 45V'a, 0.25V adımlarla, her adım 2ms
+    Vin_profile_time = [ ...
+        0.000, 0.002, 0.002001, 0.004, 0.004001, 0.006, 0.006001, 0.008, 0.008001, 0.010, ...  % 36->36.25->36.5->36.75->37
+        0.010001, 0.012, 0.012001, 0.014, 0.014001, 0.016, 0.016001, 0.018, 0.018001, 0.020, ...  % 37.25->37.5->37.75->38->38.25
+        0.020001, 0.022, 0.022001, 0.024, 0.024001, 0.026, 0.026001, 0.028, 0.028001, 0.030, ...  % 38.5->38.75->39->39.25->39.5
+        0.030001, 0.032, 0.032001, 0.034, 0.034001, 0.036, 0.036001, 0.038, 0.038001, 0.040, ...  % 39.75->40->40.25->40.5->40.75
+        0.040001, 0.042, 0.042001, 0.044, 0.044001, 0.046, 0.046001, 0.048, 0.048001, 0.050, ...  % 41->41.25->41.5->41.75->42
+        0.050001, 0.052, 0.052001, 0.054, 0.054001, 0.056, 0.056001, 0.058, 0.058001, 0.060, ...  % 42.25->42.5->42.75->43->43.25
+        0.060001, 0.062, 0.062001, 0.064, 0.064001, 0.066, 0.066001, 0.068, 0.068001, 0.070, ...  % 43.5->43.75->44->44.25->44.5
+        0.070001, 0.072, 0.072001, 0.076];  % 44.75->45 (son)
+    Vin_profile_value = [ ...
+        36.00, 36.00, 36.25, 36.25, 36.50, 36.50, 36.75, 36.75, 37.00, 37.00, ...
+        37.25, 37.25, 37.50, 37.50, 37.75, 37.75, 38.00, 38.00, 38.25, 38.25, ...
+        38.50, 38.50, 38.75, 38.75, 39.00, 39.00, 39.25, 39.25, 39.50, 39.50, ...
+        39.75, 39.75, 40.00, 40.00, 40.25, 40.25, 40.50, 40.50, 40.75, 40.75, ...
+        41.00, 41.00, 41.25, 41.25, 41.50, 41.50, 41.75, 41.75, 42.00, 42.00, ...
+        42.25, 42.25, 42.50, 42.50, 42.75, 42.75, 43.00, 43.00, 43.25, 43.25, ...
+        43.50, 43.50, 43.75, 43.75, 44.00, 44.00, 44.25, 44.25, 44.50, 44.50, ...
+        44.75, 44.75, 45.00, 45.00];
+
+% ─────────────────────────────────────────────────────────────────────────────────────────
+elseif SECILEN_SENARYO == 11
+    % SENARYO 11: GENİŞLETİLMİŞ ARALIK DÖNGÜSÜ (9V-40V, 2 Tekrar)
+    % (Eski Senaryo 12)
+    Senaryo_Adi = 'S11_Genisletilmis_Dongu';
+    SIM_duration = 1.000;
+    
+    Vin_profile_time = [ ...
+         0.0,   0.08,   0.080001, 0.16,   0.160001, 0.24,   0.240001, 0.32,   0.320001, 0.40,  ...
+         0.400001, 0.48,   0.480001, 0.56,   0.560001, 0.64,   0.640001, 0.72,   0.720001, 0.80, ...
+         0.800001, 0.88,   0.880001, 1.00];
+         
+    Vin_profile_value = [ ...
+         9.5,   9.5,    40,       40,     12,       12,     40,       40,     9.5,      9.5,     ...
+         12,    12,     9.5,      9.5,    40,       40,     12,       12,     40,       40,    ...
+         9.5,   9.5,    12,       12];
+
+% ─────────────────────────────────────────────────────────────────────────────────────────
+elseif SECILEN_SENARYO == 12
+    % SENARYO 12: FAULT & WATCHDOG TESTİ
+    Senaryo_Adi = 'S12_Fault_Watchdog_Testi';
+    SIM_duration = 1.000;
+    
+    % WATCHDOG TESTİ İÇİN: Rload'u geçici olarak yükselt
+    % SIM_Rload = 100.0;  % 100 Ohm
+    
+    Vin_profile_time = [ ...
+        0.0,    0.10,   0.100001, 0.20,   0.200001, 0.30,   0.300001, 0.40, ...
+        0.400001, 0.50,   0.500001, 0.60,   0.600001, 0.70,   0.700001, 0.80, ...
+        0.800001, 1.00];
+    
+    Vin_profile_value = [ ...
+        12,     12,     8,        8,      12,       12,     42,       42, ...
+        24,     24,     5,        5,      5,        5,      20,       20, ...
+        20,     20];
+
+else
+    % Varsayılan (Hata durumunda)
+    Senaryo_Adi = 'S1_Varsayilan';
+    SIM_duration = 0.300;
+    Vin_profile_time  = [0.0, 0.099999, 0.100, 0.199999, 0.200, 0.300];
+    Vin_profile_value = [36,  36,       10,    10,       12,    12];
+    printf('UYARI: Gecersiz senaryo numarasi. Senaryo 1 yuklendi.\n');
+end
 
 
 %% ═══════════════════════════════════════════════════════════════════════════════════════
