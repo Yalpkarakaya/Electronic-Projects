@@ -1,8 +1,8 @@
 // ╔══════════════════════════════════════════════════════════════════════════════════════════════════════════════════╗
 // ║  Project:           MIL-SPEC 1MHz GaN Buck-Boost DC-DC Converter                                                 ║
 // ║  File:              Output Function (PLECS C-Script) - Main Control Loop                                         ║
-// ║  Revision:          8.24 (dosya adı eski: V8.2)                                                                  ║
-// ║  Date:              December 2026                                                                                ║
+// ║  Revision:          8.2 - MISRA-C:2012 Compliant Military-Grade Refactor                                         ║
+// ║  Date:              January 2025                                                                                 ║
 // ╠══════════════════════════════════════════════════════════════════════════════════════════════════════════════════╣
 // ║  KONTROL AKISI:                                                                                                  ║
 // ║    1. Input Acquisition & History Buffer Update                                                                  ║
@@ -42,7 +42,7 @@ float hw_fault = 0.0f;  // Devre dışı - PLECS'te 6. giriş eklenince yukarıd
 // Sanity clamp (sensor range)
 raw_vin  = Clamp_Float(raw_vin,  0.0f, 50.0f);
 raw_vout = Clamp_Float(raw_vout, 0.0f, 20.0f);
-raw_iin  = Clamp_Float(raw_iin,  -2.0f, SENSOR_CURRENT_MAX);  // V8.24: 30 A kırpma, 40 A korumasını etkisiz bırakıyordu
+raw_iin  = Clamp_Float(raw_iin,  -2.0f, 30.0f);
 raw_iind = Clamp_Float(raw_iind, -5.0f, 50.0f);
 raw_iout = Clamp_Float(raw_iout, -2.0f, 15.0f);
 
@@ -943,9 +943,9 @@ static int bootstrap_refresh_active = 0;                // Refresh pulse aktif m
     // ═══════════════════════════════════════════════════════════════════════════════
     // V8.3: 3-STATE LOAD MACHINE
     // ═══════════════════════════════════════════════════════════════════════════════
-    // YUKSUZ (0): Başlangıç, ShutDown=1 (yük ayrık), Target=13V
-    // YUKE_HAZIR (1): Yüke hazır, ShutDown=0, Target=13V
-    // YUKE_BAGLI (2): Yük bağlı, ShutDown=0, Target=12.1V (ramp)
+    // YUKSUZ (0): Başlangıç, Shutdown=LOW, Target=14V
+    // YUKE_HAZIR (1): Yüke hazır, Shutdown=HIGH, Target=14V  
+    // YUKE_BAGLI (2): Yük bağlı, Shutdown=HIGH, Target=12V (ramp)
     // ═══════════════════════════════════════════════════════════════════════════════
     
     // State timer güncelle
@@ -957,7 +957,7 @@ static int bootstrap_refresh_active = 0;                // Refresh pulse aktif m
         case LOAD_STATE_YUKSUZ:
         // ─────────────────────────────────────────────────────────────────────────
         {
-            // ShutDown = 1 (yük ayrık)
+            // Shutdown = LOW (yük ayrık)
             shutdown_active = 1;
             
             // PID hedef = 14V
@@ -1001,7 +1001,7 @@ static int bootstrap_refresh_active = 0;                // Refresh pulse aktif m
         case LOAD_STATE_YUKE_HAZIR:
         // ─────────────────────────────────────────────────────────────────────────
         {
-            // ShutDown = 0 (yük bağlanabilir)
+            // Shutdown = HIGH (yük bağlanabilir)
             shutdown_active = 0;
             
             // PID hedef = 14V (henüz yük yok)
@@ -1059,7 +1059,7 @@ static int bootstrap_refresh_active = 0;                // Refresh pulse aktif m
         case LOAD_STATE_YUKE_BAGLI:
         // ─────────────────────────────────────────────────────────────────────────
         {
-            // ShutDown = 0 (yük bağlı)
+            // Shutdown = HIGH (yük bağlı)
             shutdown_active = 0;
             
             // PID hedef = 12V (ramp ile geçiş)
@@ -1498,13 +1498,6 @@ static int bootstrap_refresh_active = 0;                // Refresh pulse aktif m
         }
     }
     
-    // V8.24: Freewheel isteği en son sözü söyler. Yukarıdaki akım koruma ve toparlanma
-    // blokları emergency_duty_override'ı 0..1 aralığına çektiği için -2.0 (freewheel)
-    // çıkış katına hiç ulaşmıyordu.
-    if (freewheeling_active) {
-        emergency_duty_override = -2.0f;
-    }
-    
     // V7.13: STAGE 2 ve STAGE 3 artık V7.13 instant feedforward tarafından yönetiliyor
     // Eski kod kaldırıldı - vin_delta_total artık hesaplanmıyor
 }
@@ -1576,7 +1569,7 @@ if (filt_vin > BOOT_VOLTAGE + 1.0f) {  // Minimum 1V marj
 
 // Output clamp (safety)
 filt_iout = Clamp_Float(filt_iout, 0.0f, 15.0f);
-filt_iin  = Clamp_Float(filt_iin, 0.0f, SENSOR_CURRENT_MAX);
+filt_iin  = Clamp_Float(filt_iin, 0.0f, 30.0f);
 
 // ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 // 1.2B: INSTANT VIN RESPONSE SYSTEM (V7.3)
@@ -2297,13 +2290,13 @@ if (filt_vin > (BOOT_VOLTAGE + 1.0f)) {
         // Adaptif PID onerisi
         if (pred.oscillation_type >= OSC_TYPE_SUSTAINED) {
             // Osilasyon var, PID'i yumusat
-            pred.recommended_kp = PID_ADAPT_OSC_KP;   // V8.24: sabitler mutlak kazanç, KP_BASE ile çarpılmaz
-            pred.recommended_ki = PID_ADAPT_OSC_KI;
-            pred.recommended_kd = PID_ADAPT_OSC_KD;
+            pred.recommended_kp = KP_BASE * PID_ADAPT_OSC_KP;
+            pred.recommended_ki = KI_BASE * PID_ADAPT_OSC_KI;
+            pred.recommended_kd = KD_BASE * PID_ADAPT_OSC_KD;
             pred.pid_update_pending = 1;
         } else if (pred.oscillation_type == OSC_TYPE_NONE && behavior.behavior_score > 80) {
             // Cok stabil, biraz agresiflet
-            pred.recommended_kp = PID_ADAPT_STABLE_KP;
+            pred.recommended_kp = KP_BASE * PID_ADAPT_STABLE_KP;
             pred.recommended_ki = KI_BASE;
             pred.recommended_kd = KD_BASE * 0.9f;
             pred.pid_update_pending = 1;
@@ -2541,10 +2534,10 @@ if (filt_vin > (BOOT_VOLTAGE + 1.0f)) {
             
             if (filt_vout > model_obs.vout_prediction_old) {
                 // Gercek daha yuksek - Cout daha kucuk olmali
-                model_obs.Cout_correction /= correction;  // V8.24: yön düzeltildi
+                model_obs.Cout_correction *= correction;
             } else {
                 // Gercek daha dusuk - Cout daha buyuk olmali
-                model_obs.Cout_correction *= correction;  // V8.24: yön düzeltildi
+                model_obs.Cout_correction /= correction;
             }
             model_obs.Cout_correction = Clamp_Float(model_obs.Cout_correction, 0.5f, 2.0f);
         }
@@ -2574,7 +2567,7 @@ if (filt_vin > (BOOT_VOLTAGE + 1.0f)) {
         float lc_product = model_obs.L_correction * model_obs.Cout_correction;
         float sqrt_approx = (lc_product / 1.0f + 1.0f) * 0.5f;  // guess = 1.0
         sqrt_approx = (lc_product / sqrt_approx + sqrt_approx) * 0.5f;  // 2. iterasyon
-        model_obs.tau_LC = 74.7e-6f * sqrt_approx;  // Base tau_LC * correction
+        model_obs.tau_LC = 1.817e-6f * sqrt_approx;  // Base tau_LC * correction
         model_obs.f_resonance = 1.0f / (6.2832f * model_obs.tau_LC);
         
         // Kalibrasyon tamamlandi mi?
@@ -3520,51 +3513,6 @@ if (sys_state != STATE_SOFTSTART) {
 }
 
 // ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-// 7.2b: UVLO CHECK (8.5V, 10µs debounce)
-// V8.23: Başlangıç 9.0V, kapanma 8.5V (histeresis)
-// ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-
-{
-    static int uvlo_debounce = 0;
-    #define UVLO_SHUTDOWN_THRESHOLD 8.5f    // Kapanma eşiği (V)
-    #define UVLO_DEBOUNCE_CYCLES    10      // 10µs (10 x 1µs = 10 döngü)
-    
-    if (filt_vin < UVLO_SHUTDOWN_THRESHOLD) {
-        uvlo_debounce++;
-        if (uvlo_debounce >= UVLO_DEBOUNCE_CYCLES) {
-            // 10µs boyunca 8.5V altında kaldı - UVLO trip
-            fault.fault_active = 1;
-            fault.fault_type = FAULT_UVLO;
-            fault.fault_value = filt_vin;
-            fault.uvlo_trip = 1;
-            diag.uvlo_events++;
-            uvlo_debounce = UVLO_DEBOUNCE_CYCLES; // Saturate
-        }
-    } else {
-        // Vin >= 8.5V, debounce sıfırla
-        if (uvlo_debounce > 0) uvlo_debounce--;
-    }
-}
-
-// V8.24: Vin üst sınırı (40V). Önceki sürümde sınır yalnız debug çıkışlarını
-// değiştiriyordu, PWM çalışmaya devam ediyordu.
-{
-    static int vin_high_debounce = 0;
-    
-    if (filt_vin > VIN_SAFE_MAX) {
-        vin_high_debounce++;
-        if (vin_high_debounce >= UVLO_DEBOUNCE_CYCLES) {
-            fault.fault_active = 1;
-            fault.fault_type = FAULT_VIN_HIGH;
-            fault.fault_value = filt_vin;
-            vin_high_debounce = UVLO_DEBOUNCE_CYCLES; // Saturate
-        }
-    } else {
-        if (vin_high_debounce > 0) vin_high_debounce--;
-    }
-}
-
-// ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 // 7.3: INPUT OCP & SHOOT-THROUGH
 // ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -3724,8 +3672,9 @@ if (sys_state != STATE_SOFTSTART) {
 // ╚══════════════════════════════════════════════════════════════════════════════════════════════════════════════════╝
 
 if (sys_state == STATE_SOFTSTART) {
-    // V8.24: ss.phase_timer ve ss.total_timer Bölüm 1.5'te artırılıyor. Burada ikinci kez
-    // artırmak bütün faz sürelerini yarıya indiriyordu.
+    // V8.6 Correction: Update timers!
+    ss.phase_timer += TS;
+    ss.total_timer += TS;
     
     switch (ss.phase) {
         
@@ -4020,7 +3969,7 @@ if (sys_state == STATE_SOFTSTART) {
                 } else {
                     // Normal ramp - her ikisi de
                     ss.duty_buck_current += ss.ramp_rate_current;
-                    ss.duty_boost_current += ss.ramp_rate_current * 0.5f;  // V8.24: LO duty artar
+                    ss.duty_boost_current -= ss.ramp_rate_current * 0.5f;
                 }
                 
                 // Clamp - TITAN topolojisi: Boost LO artar (DUTY_MIN'den yukarı)
@@ -4048,7 +3997,7 @@ if (sys_state == STATE_SOFTSTART) {
                 // BUCK MODE: Buck ramp → hedef (2.5ms), Boost = DUTY_MAX (LO ON)
                 // V8.12: Boost modunun aynası, roller ters
                 // ═══════════════════════════════════════════════════════════════════
-                ss.duty_boost_current = DUTY_MIN;  // V8.24: Boost LO OFF, HO ON (pasif)
+                ss.duty_boost_current = DUTY_MAX;  // Boost LO ON (pasif)
                 
                 if (thermal_limiter.thermal_clamp_active || thermal_limiter.peak_absolute) {
                     ss.duty_buck_current = DUTY_DISCHARGE;  // Buck kapat
@@ -4101,18 +4050,18 @@ if (sys_state == STATE_SOFTSTART) {
                 // ═══════════════════════════════════════════════════════════════════
                 if (thermal_limiter.thermal_clamp_active || thermal_limiter.peak_absolute) {
                     ss.duty_buck_current = DUTY_DISCHARGE;
-                    ss.duty_boost_current = DUTY_MIN;  // V8.24: Boost LO OFF
+                    ss.duty_boost_current = DUTY_MAX;
                 } else if (thermal_limiter.peak_warning) {
                     ss.duty_buck_current -= thermal_limiter.duty_reduction_request;
                 } else {
                     // Normal ramp - her ikisi de
                     ss.duty_buck_current += ss.ramp_rate_current;
-                    ss.duty_boost_current += ss.ramp_rate_current * 0.3f;  // V8.24: LO duty artar
+                    ss.duty_boost_current -= ss.ramp_rate_current * 0.3f;
                 }
                 
                 // Clamp
                 ss.duty_buck_current = Clamp_Float(ss.duty_buck_current, DUTY_MIN, ss.duty_buck_target * 0.98f);
-                ss.duty_boost_current = Clamp_Float(ss.duty_boost_current, DUTY_MIN, ss.duty_boost_target);
+                ss.duty_boost_current = Clamp_Float(ss.duty_boost_current, ss.duty_boost_target, DUTY_MAX);
             }
             
             // Peak tracking
@@ -4139,7 +4088,7 @@ if (sys_state == STATE_SOFTSTART) {
                 // BUCK MODE: Boost YAVAS ramp → MAX, Buck ramp → hedef
                 // V8.12: Boost modunun aynası, roller ters
                 // ═══════════════════════════════════════════════════════════════════
-                ss.duty_boost_current = DUTY_MIN;  // V8.24: Boost LO OFF, HO ON (pasif)
+                ss.duty_boost_current = DUTY_MAX;  // Boost LO ON (pasif)
                 
                 if (!thermal_limiter.thermal_clamp_active && !thermal_limiter.peak_warning) {
                     if (ss.duty_buck_current < ss.duty_buck_target) {
@@ -4201,22 +4150,22 @@ if (sys_state == STATE_SOFTSTART) {
                     if (ss.duty_buck_current < ss.duty_buck_target) {
                         ss.duty_buck_current += ss.ramp_rate_current;
                     }
-                    if (ss.duty_boost_current < ss.duty_boost_target) {
-                        ss.duty_boost_current += ss.ramp_rate_current * 0.5f;  // V8.24: LO duty artar
+                    if (ss.duty_boost_current > ss.duty_boost_target) {
+                        ss.duty_boost_current -= ss.ramp_rate_current * 0.5f;
                     }
                 }
                 
                 // Termal limiter kontrolu
                 if (thermal_limiter.thermal_clamp_active || thermal_limiter.peak_absolute) {
                     ss.duty_buck_current = DUTY_DISCHARGE;
-                    ss.duty_boost_current = DUTY_MIN;  // V8.24: Boost LO OFF
+                    ss.duty_boost_current = DUTY_MAX;
                 } else if (thermal_limiter.peak_warning) {
                     ss.duty_buck_current -= thermal_limiter.duty_reduction_request;
                 }
                 
                 // Clamp
                 ss.duty_buck_current = Clamp_Float(ss.duty_buck_current, DUTY_MIN, ss.duty_buck_target);
-                ss.duty_boost_current = Clamp_Float(ss.duty_boost_current, DUTY_MIN, ss.duty_boost_target);
+                ss.duty_boost_current = Clamp_Float(ss.duty_boost_current, ss.duty_boost_target, DUTY_MAX);
             }
             
             if (ss.phase_timer >= SS_RAMP_SETTLE_TIME) {
@@ -4286,7 +4235,7 @@ if (sys_state == STATE_SOFTSTART) {
             if (ss.operating_mode == MODE_BUCK) {
                 // BUCK: Buck ramp → hedef (10ms), Boost = DUTY_MAX
                 // V8.12: Boost modunun aynası, roller ters
-                ss.duty_boost_current = DUTY_MIN;  // V8.24: Boost LO OFF, HO ON (pasif)
+                ss.duty_boost_current = DUTY_MAX;  // Boost LO ON (pasif)
                 
                 // Buck: PID blend ile soft hedef
                 float buck_target_blend = ss.duty_buck_target * ss.pid_blend_factor + 
@@ -4396,7 +4345,7 @@ if (sys_state == STATE_SOFTSTART) {
             if (ss.operating_mode == MODE_BUCK) {
                 // BUCK: Buck ramp → hedef (10ms), Boost = DUTY_MAX
                 // V8.12: Boost modunun aynası, roller ters
-                ss.duty_boost_current = DUTY_MIN;  // V8.24: Boost LO OFF, HO ON (pasif)
+                ss.duty_boost_current = DUTY_MAX;  // Boost LO ON (pasif)
                 
                 // Buck: Yavaş rampa hedefe
                 if (ss.duty_buck_current < ss.duty_buck_target) {
@@ -4706,22 +4655,10 @@ switch (sys_state) {
         history.head = 0;
         history.count = 0;
         
-        // ═══════════════════════════════════════════════════════════════════════════════════════════════════════════
-        // V8.23: VIN RANGE CHECK (9V - 40V)
-        // Min: 9V (sabit - 8A akım sınırı nedeniyle)
-        // Max: 40V (45V'a kadar dayandı, %12 güvenlik marjı ile 40V)
-        // ═══════════════════════════════════════════════════════════════════════════════════════════════════════════
-        #define VIN_RANGE_MIN_V8 9.0f
-        #define VIN_RANGE_MAX_V8 40.0f
-        
-        if (filt_vin >= VIN_RANGE_MIN_V8 && filt_vin <= VIN_RANGE_MAX_V8) {
-            // Vin geçerli aralıkta - soft-start'a geç
+        // UVLO check
+        if (filt_vin >= VIN_MIN) {
             sys_state = STATE_SOFTSTART;
             state_timer = 0.0f;
-        } else {
-            // Vin aralık dışında - kapalı kal, bekle
-            // Bu durumda duty'ler zaten DUTY_MIN (STATE_INIT girişinde ayarlandı)
-            // Sistem Vin aralığa girene kadar burada bekleyecek
         }
         break;
         
@@ -4779,8 +4716,8 @@ switch (sys_state) {
             pid_out_buck = 0.0f;  // Deadband içinde - duty değiştirme
         }
         
-        // V8.24: Boost = DUTY_MIN (LO OFF, HO ON). timer_b LO anahtarını sürer; DUTY_MAX çıkışı izole eder
-        ss.duty_boost_current = DUTY_MIN;
+        // V8.12: Boost = DUTY_MAX (LO ON, pasif) - Boost modundaki Buck'un tersi
+        ss.duty_boost_current = DUTY_MAX;
         
         // Buck: V8.12 PID kontrolü (Boost modundaki Boost duty'nin aynısı)
         // Feedforward + PID
@@ -4815,7 +4752,7 @@ switch (sys_state) {
         
         // Clamp
         ss.duty_buck_current = Clamp_Float(ss.duty_buck_current, DUTY_MIN, DUTY_MAX);
-        ss.duty_boost_current = DUTY_MIN;  // Buck modunda Boost her zaman DUTY_MIN
+        ss.duty_boost_current = DUTY_MAX;  // Buck modunda Boost her zaman DUTY_MAX
         
         // Fault check
         if (fault.fault_active) {
@@ -5032,7 +4969,7 @@ switch (sys_state) {
         if (filt_vin > VIN_BUCK_ENTER) {
             sys_state = STATE_RUN_BUCK;
             ss.operating_mode = MODE_BUCK;
-            ss.duty_boost_current = DUTY_MIN;  // Boost pasif
+            ss.duty_boost_current = DUTY_MAX;  // Boost pasif
             integrator = 0.0f;
         } else if (filt_vin < VIN_BOOST_ENTER) {
             sys_state = STATE_RUN_BOOST;
@@ -5067,87 +5004,55 @@ switch (sys_state) {
         fault.recovery_timer += TS;
         
         // ═══════════════════════════════════════════════════════════════════════════════════════════════════════════
-        
-        // V8.23: Vin aralık kontrolü (9V - 40V)
-        #define VIN_RANGE_MIN_FAULT 9.0f
-        #define VIN_RANGE_MAX_FAULT 40.0f
-        
-        // KOŞUL 1: Vin aralık dışındaysa - kapalı kal, restart yapma
-        if (filt_vin < VIN_RANGE_MIN_FAULT || filt_vin > VIN_RANGE_MAX_FAULT) {
-            // Vin aralık dışında - restart yapma, bekle
-            // Vin aralığa dönerse STATE_INIT'e geçecek (aşağıda)
-        }
-        // KOŞUL 2: Vout < 8V VE Vin geçerli → Hızlı restart
-        // V8.24: En az FAULT_RETRY_TIME bekle. Beklemesiz deneme kısa devrede her birkaç µs'de yineleniyordu.
-        else if (fault.recovery_timer >= FAULT_RETRY_TIME &&
-                 filt_vout < 8.0f && 
-                 filt_vin >= VIN_RANGE_MIN_FAULT && 
-                 filt_vin <= VIN_RANGE_MAX_FAULT &&
-                 !fault.shootthrough_trip) {
-            
-            // Tüm fault flag'lerini temizle
-            fault.fault_active = 0;
-            fault.fault_type = FAULT_NONE;
-            fault.fault_latched = 0;
-            fault.recovery_timer = 0.0f;
-            fault.ovp_trip = 0;
-            fault.ocp_trip = 0;
-            fault.uvlo_trip = 0;
-            fault.thermal_trip = 0;
-            fault.short_trip = 0;
-            fault.iin_ocp_trip = 0;
-            fault.dcm_trip = 0;
-            
-            // Debounce counter'ları sıfırla
-            // Not: ovp_debounce ve ocp_debounce farklı scope'ta static tanımlı
-            // Fault tetikleme mantığında otomatik sıfırlanıyor
-            input_ocp.debounce_counter = 0;
-            input_ocp.ocp_proven = 0;
-            thermal_int.trip_proven = 0;
-            thermal_int.energy_accumulated = 0.0f;
-            
-            // PID sıfırla
-            integrator = 0.0f;
-            prev_error = 0.0f;
-            prev_prev_error = 0.0f;
-            
-            // Soft-start'a geri dön
-            sys_state = STATE_INIT;
-            state_timer = 0.0f;
-        }
-        // KOŞUL 3: 50ms Timeout → Zorla restart
-        else if (fault.recovery_timer > 0.050f && !fault.shootthrough_trip) {  // V8.20: 50ms timeout; V8.24: shoot-through kilitli kalır
-            // Sistem 50ms içinde toparlanamadı - zorla soft-start
-            // (OVP veya başka sebeplerle Vout 8V'un altına düşmemiş olabilir)
-            
-            // Tüm fault flag'lerini temizle
-            fault.fault_active = 0;
-            fault.fault_type = FAULT_NONE;
-            fault.fault_latched = 0;
-            fault.recovery_timer = 0.0f;
-            fault.ovp_trip = 0;
-            fault.ocp_trip = 0;
-            fault.uvlo_trip = 0;
-            fault.thermal_trip = 0;
-            fault.short_trip = 0;
-            fault.iin_ocp_trip = 0;
-            fault.dcm_trip = 0;
-            
-            // Debounce sıfırla
-            // Not: ovp_debounce ve ocp_debounce farklı scope'ta static tanımlı
-            input_ocp.debounce_counter = 0;
-            input_ocp.ocp_proven = 0;
-            thermal_int.trip_proven = 0;
-            thermal_int.energy_accumulated = 0.0f;
-            
-            // PID sıfırla
-            integrator = 0.0f;
-            prev_error = 0.0f;
-            prev_prev_error = 0.0f;
-            
-            // Soft-start'a geri dön
-            sys_state = STATE_INIT;
-            state_timer = 0.0f;
+        // V8.19: AUTO-RESTART - 2ms sonra Vout ve I_L sıfırsa otomatik soft-start
+        // Problem: Fault durumunda sistem kalıcı olarak kapanıyordu
+        // Çözüm: Devre soğudu (Vout≈0, I_L≈0) ve Vin OK ise yeniden başlat
+        // ═══════════════════════════════════════════════════════════════════════════════════════════════════════════
+        if (fault.recovery_timer > 0.002f) {  // V8.19: 2s → 2ms (hızlı restart)
+            // Restart koşulları:
+            // 1. Shootthrough değilse (donanım hasarı riski)
+            // 2. Anlık fault değilse
+            // 3. Vin geçerli aralıkta
+            // 4. Vout sıfıra yakın (devre boşalmış)
+            // 5. Inductor akımı sıfıra yakın (enerji kalmamış)
+            if (!fault.shootthrough_trip && 
+                !peak_tracker.instant_fault &&
+                filt_vin > VIN_MIN &&
+                filt_vout < 1.0f &&   // V8.19: Vout ≈ 0 (1V altı)
+                filt_iind < 0.5f) {   // V8.19: I_L ≈ 0 (0.5A altı)
+                
+                // Tüm fault flag'lerini temizle
+                fault.fault_active = 0;
+                fault.fault_type = FAULT_NONE;
+                fault.fault_latched = 0;
+                fault.recovery_timer = 0.0f;
+                fault.ovp_trip = 0;
+                fault.ocp_trip = 0;
+                fault.uvlo_trip = 0;
+                fault.thermal_trip = 0;
+                fault.short_trip = 0;
+                fault.iin_ocp_trip = 0;
+                fault.dcm_trip = 0;
+                
+                // Debounce counter'ları sıfırla
+                ovp_debounce = 0;
+                ocp_debounce = 0;
+                input_ocp.debounce_counter = 0;
+                input_ocp.ocp_proven = 0;
+                thermal_int.trip_proven = 0;
+                thermal_int.energy_accumulated = 0.0f;
+                
+                // PID sıfırla
+                integrator = 0.0f;
+                prev_error = 0.0f;
+                prev_prev_error = 0.0f;
+                
+                // Soft-start'a geri dön
+                sys_state = STATE_INIT;
+                state_timer = 0.0f;
+                
+                // diag.auto_restarts++;  // V8.19: Debug restart sayacı (diag struct'a eklenirse aktif et)
+            }
         }
         break;
         
@@ -5188,10 +5093,7 @@ float slew_limit_buck = slew_limit;   // Active leg: normal slew
 float slew_limit_boost = slew_limit;  // Active leg: normal slew
 
 // Soft-start veya run mode sırasında mod algılandıysa
-// V8.24: Yalnız soft-start ve RUN durumlarında. Eskiden STATE_FAULT da bu bloğa giriyor,
-// boost modunda oluşan hatada Buck HO %100 açık kalıyordu.
-if ((sys_state == STATE_SOFTSTART && ss.phase >= SS_PHASE_CHARACTERIZE && ss.phase <= SS_PHASE_COMPLETE) ||
-    (sys_state >= STATE_RUN_BUCK && sys_state <= STATE_RUN_BUCKBOOST)) {
+if (ss.phase >= SS_PHASE_CHARACTERIZE || sys_state >= STATE_RUN_BUCK) {
     
     #if OPPOSITE_LEG_INSTANT_MODE
     // INSTANT MODE: Karşı bacak anında hedef değere geçer (slew bypass)
@@ -5395,7 +5297,7 @@ if (hw_fault > 0.5f) {
     
     // Slew rate bypass - anında uygula
     prev_timer_a = 0.0f;
-    prev_timer_b = 0.0f;  // V8.24: 1.0 iken koruma kalkınca girişi bobin üzerinden kısa devre ederek başlıyordu
+    prev_timer_b = 1.0f;
     
     // Freewheeling flag'i de set et (diğer modüllerle senkronizasyon)
     freewheeling_active = 1;
@@ -5417,39 +5319,31 @@ if (hw_fault > 0.5f) {
 //   2. Çıkış gerilimi yükselse de induktör akımı kontrollü kalır
 //   3. Body diyotları/senkron rektifikasyon aktif
 
-// V8.24: STATE_FAULT da aynı yoldan geçer; eskiden slew limiti (0.0004/µs) yüzünden
-// hata anında duty'nin sıfıra inmesi 1 ms'yi buluyordu.
-//   1. Bobin akımı yüksekken timer_a = 0, timer_b = 0: enerji çıkışa hızla boşalır.
-//   2. Akım SAFE_STATE_IIND_THRESHOLD altına inince timer_b = 1: çıkış izole, bobin kısa devre.
-//      Böylece çıkış kondansatörü bobin üzerinden geri boşalamaz.
-if (emergency_duty_override < -1.5f || sys_state == STATE_FAULT) {
+if (emergency_duty_override < -1.5f) {
     // FREEWHEELING MODE - KRİTİK GÜVENLİK
     // Buck tarafı: Q1 (HO) = OFF, Q2 (LO) = ON → duty = 0
     // Boost tarafı: Q4 (HO) = OFF, Q3 (LO) = ON → duty = 0
     // NOT: duty = 0 demek HO OFF, LO ON (PLECS modeline göre)
     timer_a_duty = 0.0f;   // Buck HO (Master) OFF
-    timer_b_duty = (raw_iind > SAFE_STATE_IIND_THRESHOLD) ? 0.0f : 1.0f;
+    timer_b_duty = 0.0f;   // Boost LO (Master) OFF
     
-    // V8.24: Hatadan sonra duty sıfırdan başlar. Kısa süreli freewheel'de prev_timer korunur ki
-    // çıkışta kaydedilen çalışma noktasına dönülebilsin; sıfırlamak yükü 5 ms beslemesiz bırakıyordu.
-    if (sys_state == STATE_FAULT) {
-        prev_timer_a = 0.0f;
-        prev_timer_b = 0.0f;
-    }
+    // SLEW RATE BYPASS - ANINDA uygula (bekleme yok!)
+    // Bir sonraki cycle'da slew rate limiting'in etkisini önle
+    prev_timer_a = 0.0f;
+    prev_timer_b = 0.0f;
 }
 
 OutputSignal(0, 0) = timer_a_duty;      // Buck HO (Master) PWM
 OutputSignal(0, 1) = timer_b_duty;      // Boost LO (Master) PWM
 
 // V7.15: ShutDown çıkışı (3. çıkış)
-// POLARİTE (V8.24): 1 = ShutDown = Yük ayrık, 0 = Yük bağlı
-// Karttaki BC817 (Q3) ve modeldeki NOT kapısı sinyali tersler: çıkış 1 iken Qsd kapanır.
-// shutdown_active=1 → yük ayrık istiyoruz → Output=1
-// shutdown_active=0 → yük bağlı istiyoruz → Output=0
+// POLARİTE: 0 = MOSFET OFF = Yük ayrık, 1 = MOSFET ON = Yük bağlı
+// shutdown_active=1 → yük ayrık istiyoruz → Output=0
+// shutdown_active=0 → yük bağlı istiyoruz → Output=1
 #if SHUTDOWN_ENABLE
-    OutputSignal(0, 2) = shutdown_active ? 1.0f : 0.0f;
+    OutputSignal(0, 2) = shutdown_active ? 0.0f : 1.0f;
 #else
-    OutputSignal(0, 2) = 0.0f;  // Her zaman bağlı
+    OutputSignal(0, 2) = 1.0f;  // Her zaman bağlı
 #endif
 
 // ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════════
@@ -5619,14 +5513,18 @@ OutputSignal(0, 8) = pid_target_dynamic;
 // V8.7: Anahtar Topolojisi:
 //   Buck: HO (Q1) = Master, LO (Q2) = (1 - HO_duty) - dead_time
 //   Boost: LO (Q3) = Master, HO (Q4) = (1 - LO_duty) - dead_time
-// V8.24: V8.15 VIN OUT-OF-RANGE bloğu kaldırıldı. PWM çıkışları yazıldıktan sonra çalıştığı
-// için yalnız debug değerlerini değiştiriyordu; Vin sınırları Bölüm 7.2b ve STATE_INIT'te.
-(void)vin_out_of_range;
+// V8.15: VIN OUT-OF-RANGE SAFETY OVERRIDE
+// 9V altında veya 40V üstünde freewheeling moduna zorla
+if (vin_out_of_range) {
+    timer_a_duty = DUTY_MIN;   // Buck HO OFF → Buck LO ON
+    timer_b_duty = DUTY_MAX;   // Boost LO ON → Boost HO OFF
+    // Bu konfigürasyon induktörü kısa devre yapar (freewheeling)
+}
 
 
 OutputSignal(0, 9) = (float)sys_state * 0.3f;   // 0=0V, 1=0.3V, 2=0.6V...
 OutputSignal(0, 10) = (float)ss.phase * 0.3f;    // 0=0V, 1=0.3V, 2=0.6V...
-OutputSignal(0, 11) = filt_vin * 0.02475f;       // 10V=0.2475V 
+OutputSignal(0, 11) = filt_vin * 0.02475f;       // 10V=0.2475V (Scope w/Gain: 0.825V)
 
 
 OutputSignal(0, 12) = debug_p_term;      // i_term: ham değer

@@ -2,8 +2,8 @@
  * @file        Code_Declaration_V8.2.txt
  * @brief       MIL-SPEC 1MHz GaN Buck-Boost DC-DC Converter - Global Declarations
  * @project     LMG5200 Power Stage Controller
- * @version     8.24 (dosya adı eski: V8.2)
- * @date        December 2026
+ * @version     8.2 - MISRA-C:2012 Compliant Military-Grade Refactor
+ * @date        January 2025
  * @author      Alperen
  * 
  * @copyright   Military-Grade Firmware - DO-178C Level B Principles
@@ -21,10 +21,6 @@
  *              V8.0  - Enhanced Load Protection
  *              V8.1  - Adaptive dV/dt Protection
  *              V8.2  - MISRA-C:2012 Compliance Refactor
- *              V8.23 - UVLO 8.5 V, FAULT restart koşulları, bootstrap refresh 10 µs
- *              V8.24 - Hata düzeltmeleri (ayrıntı: HATA_INCELEMESI.md): FAULT ve freewheel çıkışları,
- *                      20 ms yeniden deneme, ShutDown polaritesi, giriş OCP kırpması, Vin üst sınırı,
- *                      soft-start hızı, HRTIM_PERIOD, Cout değeri
  */
 
 #ifndef CODE_DECLARATION_H
@@ -41,7 +37,7 @@
 #define TS                          (0.000001f)
 
 /** @brief HRTIM period register value for 1MHz @ 170MHz * 32 prescaler */
-#define HRTIM_PERIOD                (5440U)     /* V8.24: 170 MHz x 32 / 1 MHz = 5440 (27200 = 200 kHz idi) */
+#define HRTIM_PERIOD                (27200U)
 
 /* ─────────────────────────────────────────────────────────────────────────────────────────
  * Memory Configuration (STM32G474RE: 128KB SRAM)
@@ -168,7 +164,7 @@
 #define I_PEAK_ABSOLUTE             (35.0f)
 
 /** @brief Safety peak current - aggressive duty reduction [A] */
-#define I_PEAK_SAFETY               (30.0f)   /* V8.24: 35 -> 30; I_PEAK_ABSOLUTE ile aynıydı, uyarı bölgesi hiç oluşmuyordu */
+#define I_PEAK_SAFETY               (35.0f)
 
 /** @brief Warning peak current - gradual duty reduction [A] */
 #define I_PEAK_WARNING              (30.0f)
@@ -207,7 +203,7 @@
  * ─────────────────────────────────────────────────────────────────────────────────────────
  */
 #define BOOTSTRAP_REFRESH_ENABLE    (1U)        /* TITAN: Aktif */
-#define BOOTSTRAP_REFRESH_PERIOD    (10U)       /* TITAN: 10µs = 10 döngü */
+#define BOOTSTRAP_REFRESH_PERIOD    (1000U)     /* TITAN: 1ms = 1000 döngü */
 #define BOOTSTRAP_REFRESH_PULSE     (1U)        /* TITAN: 200ns ≈ 1 cycle (min) */
 
 /* ─────────────────────────────────────────────────────────────────────────────────────────
@@ -355,8 +351,8 @@
  */
 
 #define MODEL_L_NOMINAL             (10.0e-6f)
-#define MODEL_CIN_NOMINAL           (40.0e-6f)   /* V8.24: 4 x 10 µF */
-#define MODEL_COUT_NOMINAL          (558.0e-6f)  /* V8.24: 470 µF + 4 x 22 µF */
+#define MODEL_CIN_NOMINAL           (47.0e-6f)
+#define MODEL_COUT_NOMINAL          (220.0e-6f)
 #define MODEL_RLOAD_NOMINAL         (2.0f)
 
 #define MODEL_PREDICTION_STEP       (10U)
@@ -415,7 +411,7 @@
 /* Karşı bacak: (0.995 - 0.005) / 1200 cycles = 0.000833 per cycle */
 #define SS_OPPOSITE_RAMP_RATE       (0.000833f)   /* V8.12: MIN→MAX in 1.2ms (%20 yavaş) */
 /* V8.12: Ana bacak %20 yavaşlatıldı (daha güvenli ramp) */
-#define SS_MAIN_RAMP_RATE           (0.000417f)   /* V8.24: V8.12 değerine dönüldü; 0.0025 ile Cout (558 µF) şarjı 26 A tepe çekiyordu */
+#define SS_MAIN_RAMP_RATE           (0.0025f)     /* V8.13: 6x hızlandırıldı (orijinal 0.000417 → 0.0025) */
 
 /** @brief Phase timings (eski, geriye uyumluluk için) */
 #define SS_CHARACTERIZE_TIME        (0.0000012f)  /* V8.12: 1µs → 1.2µs (+20%) */
@@ -425,7 +421,7 @@
 #define SS_RAMP_SETTLE_TIME         (0.00108f)    /* V8.12: 900µs → 1080µs (+20%) */
 #define SS_BLEND_TIME               (0.00012f)    /* V8.12: 100µs → 120µs (+20%) */
 #define SS_STABILIZE_TIME           (0.00012f)    /* V8.12: 100µs → 120µs (+20%) */
-#define SS_MAX_TIME                 (0.0060f)     /* V8.24: fazların toplamı 3.66 ms, sınır bunun üstünde olmalı */
+#define SS_MAX_TIME                 (0.0036f)     /* V8.12: 3ms → 3.6ms (+20%) */
 
 /** @brief Current limits per phase [A] */
 #define SS_IIND_LIMIT_MEASURE       (2.0f)
@@ -492,7 +488,7 @@
  */
 
 #define L_INDUCTANCE                (10.0e-6f)
-#define C_OUTPUT                    (558.0e-6f)  /* V8.24: 470 µF + 4 x 22 µF */
+#define C_OUTPUT                    (220.0e-6f)
 #define R_LOAD_NOMINAL              (2.0f)
 #define R_ESR                       (0.015f)
 
@@ -597,10 +593,10 @@
 #define DUTY_BUCK_MAX               (0.98f)   /* V8.12: Buck mode restored */
 #define DUTY_BOOST_MIN              (0.0f)    /* V8.9: 0.60→0.0 (soft-start için) */
 
-/* V8.9: Bootstrap Capacitor Refresh (100kHz = Her 10µs) */
+/* V8.9: Bootstrap Capacitor Refresh (1kHz = Her 1ms) */
 #define BOOTSTRAP_REFRESH_ENABLE    (1U)      /* 1=aktif, 0=pasif */
-#define BOOTSTRAP_REFRESH_PERIOD    (10U)     /* 10 cycle = 10µs @ 1MHz = 100kHz refresh */
-#define BOOTSTRAP_REFRESH_DUTY      (0.85f)   /* Refresh sırasında duty (kısa OFF süresi için) */
+#define BOOTSTRAP_REFRESH_PERIOD    (1000U)   /* 1000 cycle = 1ms @ 1MHz = 1kHz refresh */
+#define BOOTSTRAP_REFRESH_DUTY      (0.80f)   /* Refresh sırasında duty (kısa OFF süresi için) */
 
 
 /* ═══════════════════════════════════════════════════════════════════════════════════════
@@ -628,9 +624,9 @@
  */
 
 /** @brief Load states - Yük Durumları */
-#define LOAD_STATE_YUKSUZ           (0)     /* Başlangıç, ShutDown=1 (yük ayrık), Target=13V */
-#define LOAD_STATE_YUKE_HAZIR       (1)     /* Yüke hazır, ShutDown=0, Target=13V */
-#define LOAD_STATE_YUKE_BAGLI       (2)     /* Yük bağlı, ShutDown=0, Target=12.1V (ramp) */
+#define LOAD_STATE_YUKSUZ           (0)     /* Başlangıç, Shutdown=LOW, Target=13V */
+#define LOAD_STATE_YUKE_HAZIR       (1)     /* Yüke hazır, Shutdown=HIGH, Target=13V */
+#define LOAD_STATE_YUKE_BAGLI       (2)     /* Yük bağlı, Shutdown=HIGH, Target=12V (ramp) */
 
 /** @brief YUKSUZ → YUKE_HAZIR geçiş koşulları */
 /* V8.12: Ready aralığı güncellendi 12.75V-13.5V */
@@ -695,8 +691,8 @@
 #define VIN_STABILITY_HISTORY_COUNT     (5U)      /* Son 5 ortalama (500µs pencere) */
 #define VIN_AVG_CHANGE_MAX              (1.0f)    /* Ortalama değişimi max [V] */
 #define VIN_PP_MAX_ABSOLUTE             (2.0f)    /* Peak-to-peak max [V] */
-#define VIN_ABSOLUTE_MIN                (8.5f)    /* Vin minimum kabul [V]; V8.24: 10 -> 8.5 (UVLO eşiği), 10 V girişte hat düşümü sonrası yük geri bağlanmıyordu */
-#define VIN_ABSOLUTE_MAX                (40.0f)   /* Vin maximum kabul [V]; V8.24: 36 -> 40 (VIN_SAFE_MAX ile aynı) */
+#define VIN_ABSOLUTE_MIN                (10.0f)   /* Vin minimum kabul [V] */
+#define VIN_ABSOLUTE_MAX                (36.0f)   /* Vin maximum kabul [V] */
 #define VOUT_PP_MAX_PERCENT             (0.05f)   /* Vout peak-to-peak max %5 */
 #define PP_MEASUREMENT_PERIOD           (100U)    /* P-P ölçüm periyodu [sample] (100µs) */
 
@@ -725,19 +721,11 @@
 #define FAULT_PEAK_I2T              (8)
 #define FAULT_CONTROL               (9)
 #define FAULT_DCM                   (10)
-#define FAULT_VIN_HIGH              (11)      /* V8.24: Vin > VIN_SAFE_MAX */
 
 // FAULT_DEBOUNCE_OVP moved to SECTION 2 (line 87)
 #define FAULT_DEBOUNCE_OCP          (10U)
 #define FAULT_DEBOUNCE_UVLO         (100U)
 #define FAULT_DEBOUNCE_IIN          (20U)
-#define FAULT_RETRY_TIME            (0.020f)  /* V8.24: hata sonrası en erken yeniden deneme [s] (Rfw ısınması için) */
-
-/** @brief V8.24: Güvenli durumda bobin akımı bu değerin altına inince çıkış izole edilir [A] */
-#define SAFE_STATE_IIND_THRESHOLD   (0.5f)
-
-/** @brief V8.24: Akım ölçüm aralığı üst sınırı [A]: (3.3 V - 1.1 V) / (50 x 1 mΩ) */
-#define SENSOR_CURRENT_MAX          (44.0f)
 
 
 /* ═══════════════════════════════════════════════════════════════════════════════════════
@@ -781,12 +769,12 @@
 
 /** @brief PID adaptation gains for oscillation damping */
 #define PID_ADAPT_OSC_KP            (0.008f)
-#define PID_ADAPT_OSC_KI            (50.0f)      /* V8.24: V8.18 1 MHz ölçeği (x1000) buraya da uygulandı */
+#define PID_ADAPT_OSC_KI            (0.05f)
 #define PID_ADAPT_OSC_KD            (0.000005f)  // V8.11: 10x azaltıldı
 
 /** @brief PID adaptation gains for stable operation */
 #define PID_ADAPT_STABLE_KP         (0.015f)
-#define PID_ADAPT_STABLE_KI         (120.0f)     /* V8.24: V8.18 1 MHz ölçeği (x1000) buraya da uygulandı */
+#define PID_ADAPT_STABLE_KI         (0.12f)
 #define PID_ADAPT_STABLE_KD         (0.000003f)  // V8.11: 10x azaltıldı
 
 
